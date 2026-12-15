@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "OnTrack",
+    "slug": "ontrack-campus",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "bundleIdentifier": "com.ontrack.campus" },
+    "android": { "package": "com.ontrack.campus" },
+    "plugins": ["expo-font", "expo-notifications"],
+    "web": { "bundler": "metro" }
+  }
+}

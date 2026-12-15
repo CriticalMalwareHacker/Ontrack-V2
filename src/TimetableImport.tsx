@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, View } from 'react-native'
+import { Button, Sheet, T, Tap, row, useApp } from './ui'
+import { clock, days, mergeSchedule, type Lecture } from './model'
+import { readPdfSchedule, readSchedule, type PdfImport } from './files'
+
+export function TimetableImport({ close }: { close: () => void }) {
+  const { data, update, p, notify } = useApp()
+  const [pdf, setPdf] = useState<PdfImport>()
+  const [json, setJson] = useState<Lecture[]>()
+  const [excluded, setExcluded] = useState<Set<string>>(new Set())
+  const [batch, setBatch] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+
+  async function open(format: 'pdf' | 'json') {
+    if (pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
+    setError('')
+    try {
+      if (format === 'pdf') {
+        const result = await readPdfSchedule(controller.signal, () => setBusy(true))
+        if (result && !controller.signal.aborted) setPdf(result)
+      } else {
+        const result = await readSchedule()
+        if (!result || controller.signal.aborted) return
+        const merged = mergeSchedule(data.classes, result)
+        if (merged.length === data.classes.length) {
+          setError('These classes are already in your timetable.')
+        } else {
+          setJson(result)
+        }
+      }
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(e instanceof Error ? e.message : 'Could not open this timetable.')
+    } finally {
+      pending.current = null
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+
+  const batches = [...new Set(pdf?.classes.flatMap((lecture) => lecture.batches))].sort()
+  const batchRequired = batches.length > 0 && !batch
+  let merged = data.classes
+  const rows = pdf?.classes
+    .filter((lecture) => !lecture.batches.length || lecture.batches.includes(batch))
+    .map(({ batches: _batches, ...lecture }) => {
+      if (excluded.has(lecture.id)) return { lecture, status: '', included: false }
+      try {
+        const next = mergeSchedule(merged, [lecture])
+        if (next.length === merged.length)
+          return { lecture, status: 'Already included', included: false }
+        merged = next
+        return { lecture, status: '', included: true }
+      } catch (error) {
+        return {
+          lecture,
+          status: error instanceof Error ? error.message : 'Conflicting class',
+          included: false,
+        }
+      }
+    })
+  const count = merged.length - data.classes.length
+  function save() {
+    try {
+      const classes = json ? mergeSchedule(data.classes, json) : merged
+      if (classes.length === data.classes.length) return
+      update({ classes })
+      close()
+      notify('Timetable imported')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the timetable.')
+    }
+  }
+  function toggle(id: string) {
+    setExcluded((old) => {
+      const next = new Set(old)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  return (
+    <Sheet
+      title={pdf ? 'Review detected classes' : 'Import timetable'}
+      close={() => {
+        pending.current?.abort()
+        close()
+      }}
+    >
+      {busy ? (
+        <View style={{ ...row, gap: 12, paddingVertical: 12 }} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={p.accent} />
+          <T>Reading your PDF with PaddleOCR…</T>
+        </View>
+      ) : pdf && rows ? (
+        <>
+          {batches.length > 0 && (
+            <View style={{ gap: 10 }}>
+              <T font="bold">Which batch are you in?</T>
+              <View style={{ ...row, flexWrap: 'wrap', gap: 8 }}>
+                {batches.map((label) => (
+                  <Tap
+                    key={label}
+                    selected={batch === label}
+                    onPress={() => {
+                      setBatch(label)
+                      setExcluded(new Set())
+                    }}
+                    style={{
+                      borderRadius: 20,
+                      paddingVertical: 9,
+                      paddingHorizontal: 16,
+                      backgroundColor: batch === label ? p.blue : p.field,
+                    }}
+                  >
+                    <T color={batch === label ? '#FFF' : p.ink}>{label}</T>
+                  </Tap>
+                ))}
+              </View>
+            </View>
+          )}
+          <T color={p.sub}>Compare these classes with your PDF. Tap a row to leave it out.</T>
+          {!!pdf?.unreadablePages && (
+            <T color={p.red}>{pdf.unreadablePages} page(s) contained no recognizable classes.</T>
+          )}
+          {!!pdf.unresolved && (
+            <T color={p.red}>Some split classes had no readable batch. They were left out.</T>
+          )}
+          {!!pdf.unreadableTimes && (
+            <T color={p.red}>
+              Some time slots could not be read. Check your PDF for missing classes.
+            </T>
+          )}
+          <Button
+            text={'Import ' + count + (count === 1 ? ' class' : ' classes')}
+            disabled={!count || batchRequired}
+            onPress={save}
+          />
+          {rows.map(({ lecture, status, included }) => (
+            <Tap
+              key={lecture.id}
+              selected={included}
+              onPress={() => toggle(lecture.id)}
+              disabled={!!status}
+              style={{ ...row, gap: 12, padding: 14, borderRadius: 18, backgroundColor: p.card }}
+            >
+              <View
+                style={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: p.sub,
+                  backgroundColor: included ? p.blue : 'transparent',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {included && (
+                  <T color="#FFF" size={13}>
+                    ✓
+                  </T>
+                )}
+              </View>
+              <View style={{ flex: 1, gap: 3 }}>
+                <T font="bold">{lecture.subject}</T>
+                <T color={p.sub} size={13}>
+                  {days[lecture.day]} · {clock(lecture.start)} – {clock(lecture.end)}
+                </T>
+                <T color={p.sub} size={13}>
+                  {lecture.room === 'TBA' ? 'Room not detected' : lecture.room}
+                  {lecture.faculty ? ' · ' + lecture.faculty : ''}
+                </T>
+                {!!status && (
+                  <T color={p.red} size={13}>
+                    {status}
+                  </T>
+                )}
+              </View>
+            </Tap>
+          ))}
+        </>
+      ) : json ? (
+        <>
+          <T>Add the classes from your OnTrack file?</T>
+          <Button text="Import classes" onPress={save} />
+        </>
+      ) : (
+        <>
+          <T color={p.sub}>PaddleOCR reads the PDF. Review the detected classes before saving.</T>
+          <Button text="Choose a PDF" onPress={() => open('pdf')} />
+          <Button muted text="Choose an OnTrack JSON file" onPress={() => open('json')} />
+        </>
+      )}
+      {!!error && <T color={p.red}>{error}</T>}
+    </Sheet>
+  )
+}
