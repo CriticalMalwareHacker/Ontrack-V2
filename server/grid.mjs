@@ -31,7 +31,8 @@ export function scanGrid(original) {
   if (lines.length < 5 || lines.at(-1) - lines[0] < original.height * 0.25) {
     return { canvas: original, rows: [] }
   }
-  const top = Math.max(0, lines[0] - 12)
+  // Keep the timetable heading, where the default classroom is usually printed.
+  const top = Math.max(0, lines[0] - Math.round(original.height * 0.065))
   const bottom = Math.min(original.height, lines.at(-1) + 12)
   const canvas = createCanvas(original.width, bottom - top)
   canvas

@@ -1,5 +1,8 @@
 type Point = { x: number; y: number }
-type Detection = { text_prediction: { text: string }; bounding_box: { points: Point[] } }
+type Detection = {
+  text_prediction: { text: string }
+  bounding_box: { points: Point[] }
+}
 type GridRow = { top: number; bottom: number; lines: number[] }
 export type OcrPage = { rows: GridRow[]; detections: Detection[] }
 export type OcrResult = {
@@ -11,6 +14,7 @@ export type OcrResult = {
     start: number
     end: number
     batches: string[]
+    needsBatch?: boolean
   }>
   unrecognizedPages: number
   unresolved: number

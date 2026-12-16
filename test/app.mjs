@@ -14,6 +14,7 @@ import {
   sessions,
   exportText,
   importText,
+  fillMissingRoom,
   mergeSchedule,
   sample,
 } from '../src/model.ts'
@@ -46,6 +47,14 @@ test('record survives changing or deleting the weekly session', () => {
   assert.deepEqual(sessions({ ...data, classes: [] }, monday), marks)
   assert.equal(setMark(marks, c, key, false).length, 1)
   assert.equal(setMark(marks, c, key, null).length, 0)
+})
+test('PDF room updates fill only a matching TBA class and preserve its ID', () => {
+  const existing = [{ ...c, room: 'TBA' }]
+  const incoming = { ...c, id: 'ocr', subject: 'dbms', room: 'CR 502', faculty: 'OCR' }
+  assert.deepEqual(fillMissingRoom(existing, incoming), [{ ...c, room: 'CR 502' }])
+  assert.equal(existing[0].room, 'TBA')
+  assert.equal(fillMissingRoom([c], incoming), undefined)
+  assert.equal(fillMissingRoom(existing, { ...incoming, day: 1 }), undefined)
 })
 test('margin uses unrounded ratio and handles no marks', () => {
   const present = { ...c, present: true, date: key },

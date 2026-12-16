@@ -287,12 +287,24 @@ export function Report({ date, select }: { date: Date; select: (v: Date) => void
     <Body>
       <PageTitle
         right={
-          <View style={row}>
+          <View style={{ ...row, flexShrink: 0 }}>
             <Tap
+              label={monthly ? 'Show weekly report' : 'Show monthly report'}
               onPress={() => set(!monthly)}
-              style={{ ...row, gap: 4, padding: 10, borderRadius: 24, backgroundColor: p.field }}
+              style={{
+                ...row,
+                width: 90,
+                flexShrink: 0,
+                justifyContent: 'center',
+                gap: 4,
+                paddingVertical: 10,
+                borderRadius: 24,
+                backgroundColor: p.field,
+              }}
             >
-              <T size={13}>{monthly ? 'Monthly' : 'Weekly'}</T>
+              <T size={13} lines={1}>
+                {monthly ? 'Monthly' : 'Weekly'}
+              </T>
               <ChevronDown color={p.ink} size={14} />
             </Tap>
             <IconButton label="Current period" onPress={() => select(now)}>
@@ -307,7 +319,7 @@ export function Report({ date, select }: { date: Date; select: (v: Date) => void
         <IconButton label="Previous period" onPress={() => move(-1)}>
           <ChevronLeft color={p.ink} />
         </IconButton>
-        <T size={15}>
+        <T size={15} style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
           {monthly
             ? date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
             : longDate(monday(date)) + ' – ' + longDate(plus(monday(date), 6))}

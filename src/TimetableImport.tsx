@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Button, Sheet, T, Tap, row, useApp } from './ui'
-import { clock, days, importText, mergeSchedule, type Lecture } from './model'
+import { clock, days, fillMissingRoom, importText, mergeSchedule, type Lecture } from './model'
 import { readPdfSchedule, readSchedule, type PdfImport } from './files'
 import { ScanTimetableQr } from './TimetableQrView'
 
@@ -12,6 +12,7 @@ export function TimetableImport({ close }: { close: () => void }) {
   const [scanning, setScanning] = useState(false)
   const [fromQr, setFromQr] = useState(false)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
+  const [confirmed, setConfirmed] = useState<Set<string>>(new Set())
   const [batch, setBatch] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -50,20 +51,35 @@ export function TimetableImport({ close }: { close: () => void }) {
 
   const batches = [...new Set(pdf?.classes.flatMap((lecture) => lecture.batches))].sort()
   const batchRequired = batches.length > 0 && !batch
+  const needsBatchCount = pdf?.classes.filter((lecture) => lecture.needsBatch).length ?? 0
   let merged = data.classes
+  let updatedRooms = 0
   const rows = pdf?.classes
     .filter((lecture) => !lecture.batches.length || lecture.batches.includes(batch))
-    .map(({ batches: _batches, ...lecture }) => {
-      if (excluded.has(lecture.id)) return { lecture, status: '', included: false }
+    .map(({ batches: _batches, needsBatch, ...lecture }) => {
+      if (needsBatch ? !confirmed.has(lecture.id) : excluded.has(lecture.id))
+        return { lecture, needsBatch, status: '', included: false }
+      const filled = fillMissingRoom(merged, lecture)
+      if (filled) {
+        merged = filled
+        updatedRooms++
+        return { lecture, needsBatch, status: '', included: true }
+      }
       try {
         const next = mergeSchedule(merged, [lecture])
         if (next.length === merged.length)
-          return { lecture, status: 'Already included', included: false }
+          return {
+            lecture,
+            needsBatch,
+            status: 'Already included',
+            included: false,
+          }
         merged = next
-        return { lecture, status: '', included: true }
+        return { lecture, needsBatch, status: '', included: true }
       } catch (error) {
         return {
           lecture,
+          needsBatch,
           status: error instanceof Error ? error.message : 'Conflicting class',
           included: false,
         }
@@ -73,7 +89,7 @@ export function TimetableImport({ close }: { close: () => void }) {
   function save() {
     try {
       const classes = json ? mergeSchedule(data.classes, json) : merged
-      if (classes.length === data.classes.length) return
+      if (classes.length === data.classes.length && !updatedRooms) return
       update({ classes })
       close()
       notify('Timetable imported')
@@ -81,8 +97,9 @@ export function TimetableImport({ close }: { close: () => void }) {
       setError(e instanceof Error ? e.message : 'Could not save the timetable.')
     }
   }
-  function toggle(id: string) {
-    setExcluded((old) => {
+  function toggle(id: string, needsBatch?: boolean) {
+    const set = needsBatch ? setConfirmed : setExcluded
+    set((old) => {
       const next = new Set(old)
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -139,6 +156,7 @@ export function TimetableImport({ close }: { close: () => void }) {
                     onPress={() => {
                       setBatch(label)
                       setExcluded(new Set())
+                      setConfirmed(new Set())
                     }}
                     style={{
                       borderRadius: 20,
@@ -157,8 +175,16 @@ export function TimetableImport({ close }: { close: () => void }) {
           {!!pdf?.unreadablePages && (
             <T color={p.red}>{pdf.unreadablePages} page(s) contained no recognizable classes.</T>
           )}
-          {!!pdf.unresolved && (
-            <T color={p.red}>Some split classes had no readable batch. They were left out.</T>
+          {needsBatchCount > 0 && (
+            <T color={p.sub}>
+              Check any class marked “Batch unclear” against your PDF, then tap it to include it.
+            </T>
+          )}
+          {pdf.unresolved > needsBatchCount && (
+            <T color={p.red}>
+              Some room or batch details could not be matched to a class. Check your PDF for missing
+              classes.
+            </T>
           )}
           {!!pdf.unreadableTimes && (
             <T color={p.red}>
@@ -166,17 +192,29 @@ export function TimetableImport({ close }: { close: () => void }) {
             </T>
           )}
           <Button
-            text={'Import ' + count + (count === 1 ? ' class' : ' classes')}
-            disabled={!count || batchRequired}
+            text={
+              updatedRooms
+                ? count
+                  ? 'Import classes and update rooms'
+                  : 'Update ' + updatedRooms + (updatedRooms === 1 ? ' room' : ' rooms')
+                : 'Import ' + count + (count === 1 ? ' class' : ' classes')
+            }
+            disabled={(!count && !updatedRooms) || batchRequired}
             onPress={save}
           />
-          {rows.map(({ lecture, status, included }) => (
+          {rows.map(({ lecture, needsBatch, status, included }) => (
             <Tap
               key={lecture.id}
               selected={included}
-              onPress={() => toggle(lecture.id)}
-              disabled={!!status}
-              style={{ ...row, gap: 12, padding: 14, borderRadius: 18, backgroundColor: p.card }}
+              onPress={() => toggle(lecture.id, needsBatch)}
+              disabled={needsBatch ? batchRequired : !!status}
+              style={{
+                ...row,
+                gap: 12,
+                padding: 14,
+                borderRadius: 18,
+                backgroundColor: p.card,
+              }}
             >
               <View
                 style={{
@@ -205,6 +243,11 @@ export function TimetableImport({ close }: { close: () => void }) {
                   {lecture.room === 'TBA' ? 'Room not detected' : lecture.room}
                   {lecture.faculty ? ' · ' + lecture.faculty : ''}
                 </T>
+                {needsBatch && (
+                  <T color={included ? p.green : p.accent} size={13}>
+                    {included ? (batch ? 'Confirmed for ' + batch : 'Included') : 'Batch unclear'}
+                  </T>
+                )}
                 {!!status && (
                   <T color={p.red} size={13}>
                     {status}

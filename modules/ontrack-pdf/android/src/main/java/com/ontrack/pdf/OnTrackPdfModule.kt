@@ -3,6 +3,8 @@ package com.ontrack.pdf
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Point
@@ -35,7 +37,7 @@ class OnTrackPdfModule : Module() {
           try {
             (0 until pdf.pageCount).map { index ->
               pdf.openPage(index).use { page ->
-                val scale = 2048f / max(page.width, page.height)
+                val scale = 2560f / max(page.width, page.height)
                 val bitmap = Bitmap.createBitmap(
                   max(1, ceil(page.width * scale).toInt()),
                   max(1, ceil(page.height * scale).toInt()),
@@ -85,12 +87,12 @@ class OnTrackPdfModule : Module() {
 
 private data class Grid(val bitmap: Bitmap, val rows: List<Map<String, Any>>)
 
-private fun peaks(scores: IntArray, threshold: Double): List<Int> {
+private fun peaks(scores: IntArray, threshold: Double, gap: Int): List<Int> {
   val lines = mutableListOf<Int>()
-  var previous = -8
+  var previous = -gap - 1
   for (i in scores.indices) {
     if (scores[i] < threshold) continue
-    if (i - previous > 7) lines.add(i)
+    if (i - previous > gap) lines.add(i)
     else if (scores[i] > scores[lines.last()]) lines[lines.lastIndex] = i
     previous = i
   }
@@ -106,21 +108,31 @@ private fun findGrid(bitmap: Bitmap): Grid {
   val scores = IntArray(height) { y -> (0 until width).count { x -> dark(x, y) } }
   val maxScore = scores.max()
   if (maxScore < width * 0.33) return Grid(bitmap, emptyList())
-  val lines = peaks(scores, maxScore * 0.62)
+  val lines = peaks(scores, maxScore * 0.62, 9)
   if (lines.size < 5 || lines.last() - lines.first() < height * 0.25) return Grid(bitmap, emptyList())
 
-  val top = max(0, lines.first() - 12)
-  val croppedHeight = min(height, lines.last() + 12) - top
+  // The heading immediately above the grid can give the default classroom.
+  val top = max(0, lines.first() - (height * 0.065).toInt())
+  val croppedHeight = min(height, lines.last() + 15) - top
   val cropped = Bitmap.createBitmap(width, croppedHeight, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(cropped)
-  canvas.drawBitmap(bitmap, 0f, -top.toFloat(), null)
+  // Darken text and brighten the shaded cells before removing grid rules.
+  val contrast = Paint().apply {
+    colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+      0.40f, 0.79f, 0.16f, 0f, -35f,
+      0.40f, 0.79f, 0.16f, 0f, -35f,
+      0.40f, 0.79f, 0.16f, 0f, -35f,
+      0f, 0f, 0f, 1f, 0f
+    )))
+  }
+  canvas.drawBitmap(bitmap, 0f, -top.toFloat(), contrast)
   val white = Paint().apply { color = Color.WHITE }
   val rows = lines.zipWithNext().mapNotNull { (first, last) ->
-    if (last - first < 14) return@mapNotNull null
-    val verticalScores = IntArray(width) { x -> (first + 4 until last - 4).count { y -> dark(x, y) } }
-    val vertical = peaks(verticalScores, (last - first - 8) * 0.68)
+    if (last - first < 18) return@mapNotNull null
+    val verticalScores = IntArray(width) { x -> (first + 5 until last - 5).count { y -> dark(x, y) } }
+    val vertical = peaks(verticalScores, (last - first - 10) * 0.68, 9)
     vertical.forEach { x ->
-      canvas.drawRect((x - 3).toFloat(), (first - top).toFloat(), (x + 4).toFloat(), (last - top).toFloat(), white)
+      canvas.drawRect((x - 4).toFloat(), (first - top).toFloat(), (x + 5).toFloat(), (last - top).toFloat(), white)
     }
     mapOf(
       "top" to (first - top).toDouble() / croppedHeight,
@@ -129,7 +141,7 @@ private fun findGrid(bitmap: Bitmap): Grid {
     )
   }
   lines.forEach { y ->
-    canvas.drawRect(0f, (y - top - 3).toFloat(), width.toFloat(), (y - top + 4).toFloat(), white)
+    canvas.drawRect(0f, (y - top - 4).toFloat(), width.toFloat(), (y - top + 5).toFloat(), white)
   }
   return Grid(cropped, rows)
 }

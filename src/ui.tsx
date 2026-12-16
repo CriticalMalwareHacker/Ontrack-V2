@@ -237,7 +237,7 @@ export function PageTitle({ children, right }: Kids & { right?: React.ReactNode 
       <IconButton label="Back" onPress={back}>
         <ChevronLeft color={p.ink} />
       </IconButton>
-      <T size={21} style={{ flex: 1 }}>
+      <T size={21} style={{ flex: 1, minWidth: 0 }}>
         {children}
       </T>
       {right}

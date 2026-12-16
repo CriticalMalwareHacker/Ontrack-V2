@@ -143,6 +143,22 @@ export function importText(raw: string) {
   }
   return result
 }
+export function fillMissingRoom(existing: Lecture[], incoming: Lecture) {
+  if (!incoming.room.trim() || incoming.room.trim().toUpperCase() === 'TBA') return
+  const index = existing.findIndex(
+    (lecture) =>
+      lecture.room.trim().toUpperCase() === 'TBA' &&
+      lecture.subject.trim().toLowerCase() === incoming.subject.trim().toLowerCase() &&
+      lecture.day === incoming.day &&
+      lecture.start === incoming.start &&
+      lecture.end === incoming.end,
+  )
+  if (index < 0) return
+  const updated = [...existing]
+  updated[index] = { ...existing[index], room: incoming.room }
+  return updated
+}
+
 export function mergeSchedule(existing: Lecture[], incoming: Lecture[]) {
   const merged = [...existing]
   for (const c of incoming) {

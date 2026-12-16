@@ -65,8 +65,24 @@ function slotBands(anchors, initial, axis) {
   })
 }
 
-const batchPattern =
-  /\b(?:batch|group)\s*:?\s*([A-Z]{1,3})[\s-]*([1-9]\d?)\b|^([A-Z])\s*([1-9]\d?|[lI])$/gi
+const batchCode =
+  /(?:\b(?:batch|group)\s*:?\s*([A-Z]{1,3})|(?:^|\s|[(,;/])([A-Z]))[\s-]*([1-9]\d?|[Il|])(?=$|[\s\]),;/])/gi
+const roomCode =
+  /\b(?:(?:E[.\s]+)?(?:C\s*[RL1I]|C\s*C|T\s*R)\s*[:.‐–—-]?\s*(?:LG|G)?\s*[\dOIl]{1,4}[A-Z]?\b|(?:classroom|room|lab)\s*[:#.-]?\s*[A-Z]?\d{1,4}\b)/gi
+
+function normalizeRoom(room) {
+  return room.replace(
+    /^(E[.\s]+)?([CT])\s*([RL1IC])\s*[:.‐–—-]?\s*(LG|G)?\s*([\dOIl]{1,4})([A-Z]?)$/i,
+    (_, wing, first, second, floor, number, suffix) =>
+      (wing ? 'E ' : '') +
+      first.toUpperCase() +
+      second.toUpperCase().replace(/[1I]/g, 'L') +
+      ' ' +
+      (floor?.toUpperCase() ?? '') +
+      number.replace(/O/gi, '0').replace(/[Il]/gi, '1') +
+      suffix.toUpperCase(),
+  )
+}
 
 function textLines(boxes) {
   const lines = []
@@ -83,44 +99,69 @@ function textLines(boxes) {
   )
 }
 
+function headerRoom(boxes, top) {
+  const rooms = new Set()
+  const heading = boxes.filter((box) => box.y < top && box.y >= top - 0.1)
+  for (const line of textLines(heading)) {
+    for (const [room] of line.matchAll(roomCode)) {
+      if (/\d/.test(room)) rooms.add(normalizeRoom(room))
+    }
+  }
+  return rooms.size === 1 ? rooms.values().next().value : undefined
+}
+
 function readCell(boxes) {
   const values = textLines(boxes)
   const text = values.join(' ')
   if (
-    !/\p{L}/u.test(text) ||
+    !/[\p{L}\d]/u.test(text) ||
     /^(?:lunch(?: break)?|break|recess|free(?: period)?|holiday|no class|n\/a)$/i.test(text)
   )
     return
-  const roomPattern =
-    /\b(?:(?:E[.\s]+)?(?:CR|CL|CC|TR)\s*[-.]?\s*(?:LG|G)?\s*\d{1,4}[A-Z]?\b|(?:room|lab)\s*[:#.-]?\s*[A-Z]?\d{1,4}\b)/i
   const facultyPattern = /^((?:faculty|teacher|instructor)\s*:\s*)(.+)$/i
-  const facultyCode = /\[\s*([A-Z]{2,5})\s*\]/.exec(text)
+  // Scan noise can substitute a parenthesis or lose the closing bracket.
+  const facultyCode = values
+    .map((line) =>
+      /[([{]\s*([A-Z]{2,5})\s*[\])}]*(?=\s|$)|\b([A-Z]{2,5})\s*[\])}]+(?=\s|$)/.exec(line),
+    )
+    .find(Boolean)
   const faculty =
-    values.map((value) => facultyPattern.exec(value)).find(Boolean)?.[2] ?? facultyCode?.[1] ?? ''
-  const room = roomPattern.exec(text)?.[0] ?? ''
-  const cleaned = values.map((line) =>
-    line
-      .replace(room, '')
+    values.map((value) => facultyPattern.exec(value)).find(Boolean)?.[2] ??
+    facultyCode?.[1] ??
+    facultyCode?.[2] ??
+    ''
+  let room = ''
+  const cleaned = values.map((line) => {
+    if (/^\d{3,4}$/.test(line)) {
+      room ||= line
+      return ''
+    }
+    return line
+      .replace(roomCode, (match) => {
+        if (!/\d/.test(match)) return match
+        room ||= normalizeRoom(match)
+        return ''
+      })
       .replace(facultyCode?.[0] ?? '', '')
-      .trim(),
-  )
+      .trim()
+  })
   const batches = []
   const subject = cleaned
     .filter((value) => !(faculty && facultyPattern.test(value)))
     .map((value) =>
-      value.replace(batchPattern, (_, prefix, number, shortPrefix, shortNumber) => {
-        const digits = number || shortNumber
-        batches.push((prefix || shortPrefix).toUpperCase() + (/^[lI]$/.test(digits) ? '1' : digits))
+      value.replace(batchCode, (_, prefix, shortPrefix, number) => {
+        batches.push((prefix || shortPrefix).toUpperCase() + (/[Il|]/i.test(number) ? '1' : number))
         return ''
       }),
     )
     .join(' ')
-    .replace(/[\s,;/|()\-–]+$/, '')
+    .replace(/\(\s*\)|\[\s*\]/g, '')
+    .replace(/^[\s,;/|()\-–]+|[\s,;/|()\-–]+$/g, '')
     .trim()
-  if ((!subject || !/\p{L}/u.test(subject)) && !batches.length) return
+  if (!/\p{L}/u.test(subject) && !batches.length && !room) return
   return {
-    subject: subject.slice(0, 100),
-    room: room.slice(0, 100).replace(/^(CR|CL|CC|TR)\s*[-.]?\s*/i, '$1 ') || 'TBA',
+    subject: /\p{L}/u.test(subject) ? subject.slice(0, 100) : '',
+    room: room.slice(0, 100) || 'TBA',
     faculty: faculty.slice(0, 100),
     batches: [...new Set(batches)],
   }
@@ -164,6 +205,7 @@ function extractGrid(boxes, rows) {
     return label ? [{ ...cell, day: dayIndex.indexOf(label.toLowerCase().slice(0, 3)) }] : []
   })
   if (dayColumns.length < 2) return
+  const defaultRoom = headerRoom(boxes, rows[headerIndex].top)
 
   const entries = []
   let missingTimes = 0
@@ -194,27 +236,34 @@ function extractGrid(boxes, rows) {
     const range = afternoon(printed, previousEnd)
     previousEnd = range.end
     started = true
-    const rowCells = cells(boxes, row)
     for (const { day, left, right } of dayColumns) {
       if (day > 5) continue
-      const parts = rowCells.filter((cell) => cell.x > left && cell.x < right)
+      const edgeTolerance = (right - left) * 0.16
+      const dividers = row.lines.filter(
+        (x) => x > left + edgeTolerance && x < right - edgeTolerance,
+      )
+      const parts = cells(boxes, { ...row, lines: [left, ...dividers, right] })
       for (const part of parts) {
         const details = readCell(part.boxes)
         if (!details) continue
-        if (!details.subject && details.batches.length) {
+        if (!details.subject) {
           const preceding = entries.findLast(
             (entry) =>
               entry.day === day &&
               entry.end === range.start &&
               entry.split &&
-              Math.abs(entry.x - part.x) < 0.018 &&
-              entry.batches.length === 0,
+              entry.x > part.left &&
+              entry.x < part.right &&
+              parts.length > 1 &&
+              (!entry.batches.length ||
+                !details.batches.length ||
+                details.batches.every((batch) => entry.batches.includes(batch))),
           )
           if (preceding) {
             preceding.end = range.end
-            preceding.room = details.room
-            preceding.batches = details.batches
-          } else missingBatches += 1
+            if (details.room !== 'TBA') preceding.room = details.room
+            if (details.batches.length) preceding.batches = details.batches
+          } else if (parts.length > 1 || details.batches.length) missingBatches += 1
           continue
         }
         entries.push({
@@ -228,9 +277,12 @@ function extractGrid(boxes, rows) {
       }
     }
   }
-  const classrooms = entries.filter((entry) => !entry.split || entry.batches.length)
-  const unresolved = entries.length - classrooms.length + missingBatches
-  const classes = classrooms.map(({ x, split, ...lecture }) => lecture)
+  const unresolved =
+    entries.filter((entry) => entry.split && !entry.batches.length).length + missingBatches
+  const classes = entries.map(({ x, split, ...lecture }) => {
+    if (lecture.room === 'TBA' && defaultRoom) lecture.room = defaultRoom
+    return split && !lecture.batches.length ? { ...lecture, needsBatch: true } : lecture
+  })
   return { classes, unresolved, missingTimes }
 }
 
@@ -263,6 +315,8 @@ function extractPage(boxes) {
   if (!layout) return []
 
   const { dayAxis, timeAxis } = layout
+  const defaultRoom =
+    timeAxis === 'y' ? headerRoom(boxes, Math.min(...layout.days.map((day) => day.top))) : undefined
   const dayHeader = Math.max(...layout.days.map((d) => (timeAxis === 'y' ? d.bottom : d.right)))
   const timeHeader = Math.max(...layout.times.map((t) => (dayAxis === 'y' ? t.bottom : t.right)))
   const dayBands = slotBands(layout.days, timeHeader, dayAxis)
@@ -301,6 +355,7 @@ function extractPage(boxes) {
       if (details?.subject)
         classes.push({
           ...details,
+          room: details.room === 'TBA' && defaultRoom ? defaultRoom : details.room,
           day: day.anchor.day,
           start: slot.anchor.start,
           end: slot.anchor.end,

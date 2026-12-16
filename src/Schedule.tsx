@@ -361,17 +361,21 @@ export function Editor({
   onSaved: (n: number) => void
 }) {
   const { p, data, now, update, notify, back } = useApp()
-  const [draft, set] = useState<Lecture>(
-    () =>
-      lecture ?? {
-        id: uid(),
-        subject: '',
-        room: '',
-        faculty: '',
-        day: day ?? Math.min(5, weekday(now)),
-        start: 540,
-        end: 600,
-      },
+  const initialRoom = /^(CR|CL|CC|TR)(?:\s*-\s*|\s+|(?=\d))(.+)$/i.exec(lecture?.room ?? '')
+  const [roomType, setRoomType] = useState(initialRoom?.[1].toUpperCase() ?? (lecture ? '' : 'CR'))
+  const [roomTypesOpen, setRoomTypesOpen] = useState(false)
+  const [draft, set] = useState<Lecture>(() =>
+    lecture
+      ? { ...lecture, room: initialRoom?.[2] ?? lecture.room }
+      : {
+          id: uid(),
+          subject: '',
+          room: '',
+          faculty: '',
+          day: day ?? Math.min(5, weekday(now)),
+          start: 540,
+          end: 600,
+        },
   )
   const [time, setTime] = useState<'start' | 'end'>(),
     [error, fail] = useState('')
@@ -380,10 +384,11 @@ export function Editor({
     fail('')
   }
   function save() {
+    const room = draft.room.trim()
     const c = {
       ...draft,
       subject: draft.subject.trim(),
-      room: draft.room.trim(),
+      room: room && roomType ? roomType + ' ' + room : room,
       faculty: draft.faculty.trim(),
     }
     const message = validate(c, data.classes)
@@ -418,14 +423,66 @@ export function Editor({
           </View>
         ))}
       </View>
-      <Field
-        label="Classroom"
-        placeholder="CR 604"
-        maxLength={48}
-        value={draft.room}
-        onChangeText={(room) => patch({ room })}
-        autoCapitalize="characters"
-      />
+      <View style={{ gap: 9 }}>
+        <T size={17}>Classroom</T>
+        <View style={{ ...row, gap: 8 }}>
+          <Tap
+            label={roomTypesOpen ? 'Hide room types' : 'Choose room type, ' + (roomType || 'Other')}
+            onPress={() => setRoomTypesOpen(!roomTypesOpen)}
+            style={{
+              ...row,
+              justifyContent: 'center',
+              height: 49,
+              width: 78,
+              gap: 4,
+              borderRadius: 25,
+              backgroundColor: p.field,
+            }}
+          >
+            <T size={14}>{roomType || 'Other'}</T>
+            {roomTypesOpen ? (
+              <ChevronUp color={p.ink} size={14} />
+            ) : (
+              <ChevronDown color={p.ink} size={14} />
+            )}
+          </Tap>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Field
+              placeholder={roomType ? 'Room number' : 'Room name or number'}
+              maxLength={roomType ? 45 : 48}
+              value={draft.room}
+              onChangeText={(room) => patch({ room })}
+              autoCapitalize="characters"
+            />
+          </View>
+        </View>
+        {roomTypesOpen && (
+          <View style={{ ...row, gap: 6 }}>
+            {['CR', 'CL', 'CC', 'TR', ''].map((type) => (
+              <Tap
+                key={type}
+                selected={type === roomType}
+                onPress={() => {
+                  setRoomType(type)
+                  setRoomTypesOpen(false)
+                  fail('')
+                }}
+                style={{
+                  ...center,
+                  flex: 1,
+                  minHeight: 44,
+                  borderRadius: 20,
+                  backgroundColor: type === roomType ? p.blue : p.field,
+                }}
+              >
+                <T size={14} color={type === roomType ? white : p.ink}>
+                  {type || 'Other'}
+                </T>
+              </Tap>
+            ))}
+          </View>
+        )}
+      </View>
       <Field
         label="Faculty Name"
         placeholder="Faculty name"

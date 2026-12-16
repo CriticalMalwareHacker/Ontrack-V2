@@ -12,7 +12,7 @@ const devicePdf =
     ? requireOptionalNativeModule<{ readPages(uri: string): Promise<OcrPage[]> }>('OnTrackPdf')
     : null
 
-type DetectedClass = Lecture & { batches: string[] }
+type DetectedClass = Lecture & { batches: string[]; needsBatch?: boolean }
 export type PdfImport = {
   classes: DetectedClass[]
   unreadablePages: number
@@ -95,7 +95,8 @@ function reviewPdf(parsed: Awaited<ReturnType<typeof extractTimetable>>) {
           (label: unknown) => typeof label === 'string' && /^[A-Z]{1,3}[1-9]\d?$/.test(label),
         )
       : []
-    if (!validate(lecture, [])) classes.push({ ...lecture, batches })
+    if (!validate(lecture, []))
+      classes.push({ ...lecture, batches, needsBatch: row.needsBatch === true })
   }
   if (!classes.length) throw Error('No complete classes were found in this PDF.')
   return {

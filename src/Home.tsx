@@ -359,20 +359,28 @@ export function Home({ showAttendance }: { showAttendance: (date: Date) => void 
                 />
               </View>
               <View style={{ gap: 10 }}>
-                <View style={between}>
-                  <T size={17}>Scheduled for the day</T>
+                <View style={{ ...row, gap: 10 }}>
+                  <T size={17} style={{ flex: 1, minWidth: 0 }}>
+                    Scheduled for the day
+                  </T>
                   <Tap
+                    label="Filter scheduled classes"
                     onPress={() => set(true)}
                     style={{
                       ...row,
-                      gap: 12,
+                      width: 118,
+                      flexShrink: 0,
+                      justifyContent: 'space-between',
+                      gap: 4,
                       backgroundColor: p.field,
                       borderRadius: 24,
                       paddingVertical: 8,
                       paddingHorizontal: 13,
                     }}
                   >
-                    <T size={14}>{filter === 'All' ? 'Filter' : filter}</T>
+                    <T size={14} lines={1}>
+                      {filter === 'All' ? 'Filter' : filter}
+                    </T>
                     <ChevronDown color={p.ink} size={16} />
                   </Tap>
                 </View>
