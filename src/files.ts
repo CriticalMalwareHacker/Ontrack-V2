@@ -3,7 +3,14 @@ import { Platform } from 'react-native'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { fetch as expoFetch } from 'expo/fetch'
+import { requireOptionalNativeModule } from 'expo'
 import { exportText, importText, uid, validate, type Lecture } from './model'
+import { extractTimetable, type OcrPage } from '../server/timetable.mjs'
+
+const devicePdf =
+  Platform.OS === 'android'
+    ? requireOptionalNativeModule<{ readPages(uri: string): Promise<OcrPage[]> }>('OnTrackPdf')
+    : null
 
 type DetectedClass = Lecture & { batches: string[] }
 export type PdfImport = {
@@ -38,6 +45,11 @@ export async function readPdfSchedule(
   const limit = 10 * 1024 * 1024
   if (file.size > limit) throw Error('Choose a PDF up to 10 MB.')
   onUpload()
+  if (devicePdf) {
+    const pages = await devicePdf.readPages(asset.uri)
+    if (signal.aborted) return
+    return reviewPdf(extractTimetable(pages))
+  }
   const body = await file.arrayBuffer()
   if (body.byteLength > limit) throw Error('Choose a PDF up to 10 MB.')
   let response
@@ -50,11 +62,18 @@ export async function readPdfSchedule(
     })
   } catch (error) {
     if (signal.aborted) throw error
-    throw Error('Could not reach the OCR server. Start it with npm run ocr.')
+    throw Error('PDF reading is unavailable. Try again later.')
   }
+  if (response.status === 429) throw Error('PDF reading is busy. Try again shortly.')
+  if (response.status === 504) throw Error('Reading your PDF took too long. Try again.')
+  if (response.status >= 500) throw Error('Could not read this PDF. Try again later.')
   const parsed = await response.json()
   if (!response.ok) throw Error(parsed.error || 'Could not import this PDF.')
-  if (!Array.isArray(parsed.classes)) throw Error('The OCR server returned an invalid timetable.')
+  return reviewPdf(parsed)
+}
+
+function reviewPdf(parsed: Awaited<ReturnType<typeof extractTimetable>>) {
+  if (!Array.isArray(parsed.classes)) throw Error('Could not read a timetable from this PDF.')
   const classes: DetectedClass[] = []
   for (const row of parsed.classes) {
     if (

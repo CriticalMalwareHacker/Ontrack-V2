@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url'
 
 const script = fileURLToPath(new URL('./local_ocr.py', import.meta.url))
 const venv =
-  process.platform === 'win32' ? '../.venv-ocr/Scripts/python.exe' : '../.venv-ocr/bin/python'
+  process.platform === 'win32'
+    ? '../.venv-ocr-lite/Scripts/python.exe'
+    : '../.venv-ocr-lite/bin/python'
 let worker
 
 function startWorker() {

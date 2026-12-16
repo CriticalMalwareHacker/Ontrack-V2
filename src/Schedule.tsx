@@ -30,7 +30,7 @@ import {
   white,
   native,
 } from './ui'
-import { shareSchedule } from './files'
+import { TimetableExport } from './TimetableQrView'
 import { TimetableImport } from './TimetableImport'
 
 export function ClassCard({
@@ -98,7 +98,8 @@ export function Schedule({ day, setDay }: { day: number; setDay: (n: number) => 
     list = byDay(data.classes, day)
   const [item, setItem] = useState<Lecture>(),
     [remove, setRemove] = useState(false),
-    [importing, setImporting] = useState(false)
+    [importing, setImporting] = useState(false),
+    [exporting, setExporting] = useState(false)
   function close() {
     setItem(undefined)
     setRemove(false)
@@ -120,7 +121,7 @@ export function Schedule({ day, setDay }: { day: number; setDay: (n: number) => 
             text="Export"
             style={{ flex: 1 }}
             icon={<Upload color={white} size={21} />}
-            onPress={() => shareSchedule(data.classes).catch((e) => notify(e.message))}
+            onPress={() => setExporting(true)}
           />
         </View>
         <T size={22}>Edit Schedule</T>
@@ -193,6 +194,7 @@ export function Schedule({ day, setDay }: { day: number; setDay: (n: number) => 
         </Sheet>
       )}
       {importing && <TimetableImport close={() => setImporting(false)} />}
+      {exporting && <TimetableExport close={() => setExporting(false)} />}
     </View>
   )
 }

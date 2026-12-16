@@ -3,8 +3,10 @@ node_modules/
 dist/
 *.log
 *.local
-android/
-ios/
+/android/
+/ios/
+/modules/*/android/build/
 .env.ocr
 .venv-ocr/
+.venv-ocr-lite/
 .ocr-models/

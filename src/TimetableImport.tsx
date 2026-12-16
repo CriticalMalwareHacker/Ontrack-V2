@@ -1,19 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Button, Sheet, T, Tap, row, useApp } from './ui'
-import { clock, days, mergeSchedule, type Lecture } from './model'
+import { clock, days, importText, mergeSchedule, type Lecture } from './model'
 import { readPdfSchedule, readSchedule, type PdfImport } from './files'
+import { ScanTimetableQr } from './TimetableQrView'
 
 export function TimetableImport({ close }: { close: () => void }) {
   const { data, update, p, notify } = useApp()
   const [pdf, setPdf] = useState<PdfImport>()
   const [json, setJson] = useState<Lecture[]>()
+  const [scanning, setScanning] = useState(false)
+  const [fromQr, setFromQr] = useState(false)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [batch, setBatch] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
+
+  function reviewFile(lectures: Lecture[]) {
+    const merged = mergeSchedule(data.classes, lectures)
+    if (merged.length === data.classes.length)
+      throw Error('These classes are already in your timetable.')
+    setJson(lectures)
+  }
 
   async function open(format: 'pdf' | 'json') {
     if (pending.current) return
@@ -27,12 +37,7 @@ export function TimetableImport({ close }: { close: () => void }) {
       } else {
         const result = await readSchedule()
         if (!result || controller.signal.aborted) return
-        const merged = mergeSchedule(data.classes, result)
-        if (merged.length === data.classes.length) {
-          setError('These classes are already in your timetable.')
-        } else {
-          setJson(result)
-        }
+        reviewFile(result)
       }
     } catch (e) {
       if (!controller.signal.aborted)
@@ -87,16 +92,39 @@ export function TimetableImport({ close }: { close: () => void }) {
 
   return (
     <Sheet
-      title={pdf ? 'Review detected classes' : 'Import timetable'}
+      title={
+        scanning
+          ? 'Scan a phone'
+          : fromQr
+            ? 'Review shared timetable'
+            : pdf
+              ? 'Review detected classes'
+              : 'Import timetable'
+      }
       close={() => {
         pending.current?.abort()
         close()
       }}
     >
-      {busy ? (
+      {scanning ? (
+        <ScanTimetableQr
+          back={() => setScanning(false)}
+          accept={(text) => {
+            setScanning(false)
+            try {
+              reviewFile(importText(text))
+              setFromQr(true)
+            } catch (error) {
+              setError(
+                error instanceof Error ? error.message : 'Could not open the shared timetable.',
+              )
+            }
+          }}
+        />
+      ) : busy ? (
         <View style={{ ...row, gap: 12, paddingVertical: 12 }} accessibilityLiveRegion="polite">
           <ActivityIndicator color={p.accent} />
-          <T>Reading your PDF with PaddleOCR…</T>
+          <T>Reading your PDF</T>
         </View>
       ) : pdf && rows ? (
         <>
@@ -188,13 +216,39 @@ export function TimetableImport({ close }: { close: () => void }) {
         </>
       ) : json ? (
         <>
-          <T>Add the classes from your OnTrack file?</T>
+          <T>
+            {fromQr
+              ? 'Add these classes to your timetable?'
+              : 'Add the classes from your OnTrack file?'}
+          </T>
           <Button text="Import classes" onPress={save} />
+          {fromQr &&
+            json.map((lecture) => (
+              <View
+                key={lecture.id}
+                style={{ gap: 4, padding: 13, borderRadius: 16, backgroundColor: p.card }}
+              >
+                <T font="bold">{lecture.subject}</T>
+                <T size={13} color={p.sub}>
+                  {days[lecture.day]} · {clock(lecture.start)} – {clock(lecture.end)} ·{' '}
+                  {lecture.room}
+                </T>
+              </View>
+            ))}
         </>
       ) : (
         <>
-          <T color={p.sub}>PaddleOCR reads the PDF. Review the detected classes before saving.</T>
+          <T color={p.sub}>Choose a PDF, then review the detected classes before saving.</T>
           <Button text="Choose a PDF" onPress={() => open('pdf')} />
+          <Button
+            muted
+            text="Scan a phone"
+            onPress={() => {
+              if (pending.current) return
+              setError('')
+              setScanning(true)
+            }}
+          />
           <Button muted text="Choose an OnTrack JSON file" onPress={() => open('json')} />
         </>
       )}

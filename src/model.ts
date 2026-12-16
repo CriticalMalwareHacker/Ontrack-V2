@@ -104,8 +104,8 @@ export function period(marks: Mark[], date: Date, monthly: boolean) {
     until = dateKey(end)
   return marks.filter((m) => m.date >= from && m.date < until)
 }
-export function exportText(classes: Lecture[]) {
-  return JSON.stringify({ format: 'ontrack-1', classes }, null, 2)
+export function exportText(classes: ReadonlyArray<Omit<Lecture, 'id'>>, compact = false) {
+  return JSON.stringify({ format: 'ontrack-1', classes }, null, compact ? undefined : 2)
 }
 export function importText(raw: string) {
   let payload

@@ -78,7 +78,10 @@ async function handle(req, res, recognize) {
   active = true
   const disconnect = new AbortController()
   res.once('close', () => disconnect.abort())
-  const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(120_000)])
+  const signal = AbortSignal.any([
+    disconnect.signal,
+    AbortSignal.timeout(useNvidia ? 120_000 : 300_000),
+  ])
   try {
     const chunks = []
     let size = 0

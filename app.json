@@ -7,7 +7,18 @@
     "userInterfaceStyle": "automatic",
     "ios": { "bundleIdentifier": "com.ontrack.campus" },
     "android": { "package": "com.ontrack.campus" },
-    "plugins": ["expo-font", "expo-notifications"],
+    "plugins": [
+      "expo-font",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow OnTrack to scan timetable QR codes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
     "web": { "bundler": "metro" }
   }
 }
