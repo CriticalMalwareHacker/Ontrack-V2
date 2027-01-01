@@ -11,6 +11,7 @@ export type Lecture = {
 export type Mark = Lecture & { date: string; present: boolean }
 export type Profile = { name: string; semester: string }
 export type Data = {
+  courseHours: Record<string, number>
   classes: Lecture[]
   marks: Mark[]
   profile: Profile
@@ -22,6 +23,7 @@ export type Data = {
 }
 export type CampusEvent = { title: string; date: string; room: string; description: string }
 export const empty: Data = {
+  courseHours: {},
   classes: [],
   marks: [],
   profile: { name: '', semester: '' },
@@ -85,9 +87,18 @@ export function sessions(data: Data, date: Date) {
     ...byDay(data.classes, weekday(date)).filter((c) => !recorded.some((m) => m.id === c.id)),
   ].sort((a, b) => a.start - b.start)
 }
-export function stats(marks: Mark[], target = 75) {
-  const total = marks.length,
-    attended = marks.filter((m) => m.present).length
+export function hours(minutes: number) {
+  return Number((minutes / 60).toFixed(2))
+}
+
+export function stats(marks: Mark[], target = 75, byTime = false) {
+  let total = 0,
+    attended = 0
+  for (const mark of marks) {
+    const weight = byTime ? mark.end - mark.start : 1
+    total += weight
+    if (mark.present) attended += weight
+  }
   const balance = 100 * attended - target * total
   return {
     total,

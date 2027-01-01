@@ -16,11 +16,20 @@ Open the QR code in a compatible Expo Go client, or use a configured development
 ## Try it
 
 - Select **Try a sample timetable** on Home or Profile. Changes in sample mode disappear when you exit. Your own data stays separate.
-- Use the calendar tab to select a weekday and tap **+**. Slide the arrow or tap it to save. Tap any scheduled class to edit, locate or remove it. Classes recur Monday through Saturday.
-- To share a timetable, open **Export → Show QR**. On the other phone, open **Import → Scan a phone**, scan the code, and review the classes before importing. For a longer timetable, use **Next code** on the sender's phone and scan each numbered code. QR transfers work offline and share class details only. **Export as JSON** is also available.
+- Select a weekday in Schedule and tap **+** to add a weekly class. Tap a class to locate its room. Tap **⋮** to edit or remove it. The curved arrow switches between the Cooper and Bhagubhai viewpoints while keeping text upright. Fit map resets zoom.
+- In **Attendance → Map course hours**, choose a subject and enter the planned total. Matching subject names share one mapping across all dates. Two hours present and two absent give 4/45 hours done and 50% attendance. Unmapped subjects count classes. Choose **Count classes instead** to remove a mapping.
+- Open **Export → Show QR + code**. On the receiving phone choose **Import → Scan QR** and scan every numbered QR, or choose **Import → Enter code** and paste the full shared text. Review the classes before saving. Both options work offline and share class details only. **Export as JSON** is also available.
 - Search for **CR 604** or tap a lecture on Home to see its location. Use the floor arrows, floor label, zoom controls and scroll gestures to explore.
 - The attendance tab lets you select a date and mark a class once its start time has passed. The heatmap counts classes marked present each day. The card percentage spans all recorded dates for that subject. The document icon opens the weekly or monthly breakdown.
 - Tap the profile icon for theme, target percentage and mobile reminders. The bell opens the upcoming class list. Use **Mark today’s attendance** on Home to log the day’s classes and open the updated Attendance tab.
+
+## GitHub Android updates
+
+Open **Profile → Check for updates**. The Android beta checks public GitHub releases including prereleases. The web preview checks the same list but cannot install APKs. Build 3 predates the updater, so install build 4 manually over it once.
+
+For each future beta, increment the Android version code and version name in app.json and the local android/app/build.gradle if present. Sign with the same certificate. Upload the ARM64 APK to a published release at https://github.com/CriticalMalwareHacker/Ontrack-V2/releases using the exact filename pattern `OnTrack-1.0.3-build4-arm64.apk`, changing both numbers. Use a simple tag such as `v1.0.3-beta.1`. The updater compares the build number, verifies the GitHub SHA-256 digest, app ID, certificate and newer APK version code, then opens Android's installer. If Android requests permission, allow OnTrack as an installation source and tap **Install update** again.
+
+This channel is for direct APK distribution. The beta uses a debug certificate. Set up a private release key before public production distribution. Changing keys breaks in-place upgrades for existing beta installs. Do not ship this APK installer module in a Play Store build.
 
 ## Import a timetable PDF
 

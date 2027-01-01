@@ -41,55 +41,67 @@ export function ClassCard({
 }: {
   lecture: Lecture
   large?: boolean
-  menu?: boolean
+  menu?: () => void
   onPress: () => void
 }) {
   const { p } = useApp()
   return (
-    <Tap
-      onPress={onPress}
-      label={c.room + ' ' + c.subject + ' ' + clock(c.start) + (menu ? ' options' : ' map')}
-      style={{
-        ...between,
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingVertical: large ? 25 : 13,
-        borderRadius: 24,
-        backgroundColor: p.card,
-      }}
-    >
-      <View style={{ flex: 1, gap: 2 }}>
-        <T lines={1} font="bold" size={large ? 29 : 20}>
-          {c.room}
-        </T>
-        <T lines={1} size={large ? 22 : 16}>
-          {c.subject}
-        </T>
-        {!!c.faculty && (
-          <T lines={1} size={large ? 15 : 13} color={p.sub}>
-            {c.faculty}
+    <View style={{ ...row, backgroundColor: p.card, borderRadius: 24 }}>
+      <Tap
+        onPress={onPress}
+        label={c.room + ' ' + c.subject + ' ' + clock(c.start) + ' map'}
+        style={{
+          ...between,
+          flex: 1,
+          gap: 8,
+          paddingHorizontal: 16,
+          paddingVertical: large ? 25 : 13,
+          borderRadius: 24,
+          backgroundColor: p.card,
+        }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <T lines={1} font="bold" size={large ? 29 : 20}>
+            {c.room}
           </T>
-        )}
-      </View>
-      <View style={{ alignItems: 'center', gap: 1, minWidth: large ? 92 : 72 }}>
-        <T font="bold" size={large ? 19 : 14}>
-          {clock(c.start)}
-        </T>
-        <T color={p.sub} size={large ? 13 : 11}>
-          to
-        </T>
-        <T font="bold" size={large ? 19 : 14}>
-          {clock(c.end)}
-        </T>
-      </View>
+          <T lines={1} size={large ? 22 : 16}>
+            {c.subject}
+          </T>
+          {!!c.faculty && (
+            <T lines={1} size={large ? 15 : 13} color={p.sub}>
+              {c.faculty}
+            </T>
+          )}
+        </View>
+        <View style={{ alignItems: 'center', gap: 1, minWidth: large ? 92 : 72 }}>
+          <T font="bold" size={large ? 19 : 14}>
+            {clock(c.start)}
+          </T>
+          <T color={p.sub} size={large ? 13 : 11}>
+            to
+          </T>
+          <T font="bold" size={large ? 19 : 14}>
+            {clock(c.end)}
+          </T>
+        </View>
+      </Tap>
       {menu && (
-        <View
-          style={{ ...center, width: 38, height: 56, backgroundColor: p.field, borderRadius: 14 }}
+        <Tap
+          label={c.subject + ' options'}
+          onPress={menu}
+          style={{
+            ...center,
+            marginRight: 12,
+            width: 44,
+            height: 56,
+            backgroundColor: p.field,
+            borderRadius: 14,
+          }}
         >
           <EllipsisVertical color={p.ink} size={21} />
-        </View>
+        </Tap>
       )}
-    </Tap>
+    </View>
   )
 }
 
@@ -124,10 +136,17 @@ export function Schedule({ day, setDay }: { day: number; setDay: (n: number) => 
             onPress={() => setExporting(true)}
           />
         </View>
-        <T size={22}>Edit Schedule</T>
+        <T size={22}>Weekly classes</T>
         <View style={{ gap: 10 }}>
           {list.length ? (
-            list.map((c) => <ClassCard key={c.id} lecture={c} menu onPress={() => setItem(c)} />)
+            list.map((c) => (
+              <ClassCard
+                key={c.id}
+                lecture={c}
+                menu={() => setItem(c)}
+                onPress={() => go('map', { room: c.room })}
+              />
+            ))
           ) : (
             <View style={{ padding: 24, borderRadius: 24, backgroundColor: p.card, gap: 10 }}>
               <T size={18} font="bold" style={{ textAlign: 'center' }}>

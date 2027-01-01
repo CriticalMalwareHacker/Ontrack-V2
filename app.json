@@ -2,12 +2,12 @@
   "expo": {
     "name": "OnTrack",
     "slug": "ontrack-campus",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "icon": "./assets/on-track-icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": { "bundleIdentifier": "com.ontrack.campus" },
-    "android": { "package": "com.ontrack.campus", "versionCode": 3 },
+    "android": { "package": "com.ontrack.campus", "versionCode": 4 },
     "plugins": [
       "expo-font",
       "expo-notifications",

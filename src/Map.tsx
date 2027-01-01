@@ -29,12 +29,22 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
     [highlight, setHighlight] = useState(initial?.name ?? ''),
     [query, setQuery] = useState(initial ? '' : room),
     [picker, setPicker] = useState(false),
+    [flipped, setFlipped] = useState(false),
     [zoom, setZoom] = useState(1)
   const [width, setWidth] = useState(360)
   const h = useRef<React.ComponentRef<typeof ScrollView>>(null),
     v = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const f = floors[floor],
     s = (width / 360) * zoom
+  const across = flipped ? 'row-reverse' : 'row'
+  const along = flipped ? 'column-reverse' : 'column'
+  function wing(top: number, bottom: number) {
+    return {
+      flexDirection: along as 'column' | 'column-reverse',
+      paddingTop: (flipped ? bottom : top) * s,
+      paddingBottom: (flipped ? top : bottom) * s,
+    }
+  }
   function reset() {
     setZoom(1)
     h.current?.scrollTo({ x: 0 })
@@ -96,6 +106,8 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
       </Tap>
     )
   }
+  const FromBhagubhai = flipped ? ArrowUp : ArrowDown,
+    FromCooper = flipped ? ArrowDown : ArrowUp
   const lift = (
     <View
       style={{
@@ -171,6 +183,7 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
               >
                 <View
                   style={{
+                    flexDirection: along,
                     width: 360 * s,
                     height: 535 * s,
                     padding: 10 * s,
@@ -179,28 +192,48 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
                     borderRadius: 22 * s,
                   }}
                 >
-                  <View style={{ ...row, alignItems: 'stretch', height: 60 * s, gap: 4 * s }}>
+                  <View
+                    style={{
+                      ...row,
+                      flexDirection: across,
+                      alignItems: 'stretch',
+                      height: 60 * s,
+                      gap: 4 * s,
+                    }}
+                  >
                     {f.top.map(tile)}
                   </View>
-                  <View style={{ ...between, alignItems: 'stretch', flex: 1 }}>
+                  <View
+                    style={{ ...between, flexDirection: across, alignItems: 'stretch', flex: 1 }}
+                  >
                     <View
                       style={{
                         width: 70 * s,
                         gap: 5 * s,
-                        paddingTop: floor === 0 || floor === 8 ? 0 : 36 * s,
-                        paddingBottom: [0, 2, 8, 9].includes(floor) ? 0 : 35 * s,
+                        ...wing(
+                          floor === 0 || floor === 8 ? 0 : 36,
+                          [0, 2, 8, 9].includes(floor) ? 0 : 35,
+                        ),
                       }}
                     >
                       {f.west.map(tile)}
                     </View>
-                    <View style={{ width: 132 * s, gap: 6 * s }}>
-                      <View style={{ ...center, height: 36 * s }}>
+                    <View style={{ flexDirection: along, width: 132 * s, gap: 6 * s }}>
+                      <View style={{ ...center, flexDirection: along, height: 36 * s }}>
                         <T size={9 * s}>Bhagubhai Lift Entrance</T>
-                        <ArrowDown size={13 * s} color={p.ink} />
+                        <FromBhagubhai size={13 * s} color={p.ink} />
                       </View>
                       {lift}
                       {floor > 0 && (
-                        <View style={{ ...row, alignItems: 'stretch', height: 60 * s, gap: 5 * s }}>
+                        <View
+                          style={{
+                            ...row,
+                            flexDirection: across,
+                            alignItems: 'stretch',
+                            height: 60 * s,
+                            gap: 5 * s,
+                          }}
+                        >
                           {f.middle.slice(0, 2).map(tile)}
                         </View>
                       )}
@@ -221,12 +254,20 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
                           {floorName(floor)}
                         </T>
                       </View>
-                      <View style={{ ...row, alignItems: 'stretch', height: 60 * s, gap: 5 * s }}>
+                      <View
+                        style={{
+                          ...row,
+                          flexDirection: across,
+                          alignItems: 'stretch',
+                          height: 60 * s,
+                          gap: 5 * s,
+                        }}
+                      >
                         {f.middle.slice(-2).map(tile)}
                       </View>
                       {lift}
-                      <View style={{ ...center, height: 36 * s }}>
-                        <ArrowUp size={13 * s} color={p.ink} />
+                      <View style={{ ...center, flexDirection: along, height: 36 * s }}>
+                        <FromCooper size={13 * s} color={p.ink} />
                         <T size={9 * s}>Cooper Lift Entrance</T>
                       </View>
                     </View>
@@ -234,14 +275,21 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
                       style={{
                         width: 70 * s,
                         gap: 5 * s,
-                        paddingTop: [5, 7].includes(floor) ? 0 : 36 * s,
-                        paddingBottom: 35 * s,
+                        ...wing([5, 7].includes(floor) ? 0 : 36, 35),
                       }}
                     >
                       {f.east.map(tile)}
                     </View>
                   </View>
-                  <View style={{ ...row, alignItems: 'stretch', height: 60 * s, gap: 5 * s }}>
+                  <View
+                    style={{
+                      ...row,
+                      flexDirection: across,
+                      alignItems: 'stretch',
+                      height: 60 * s,
+                      gap: 5 * s,
+                    }}
+                  >
                     {f.bottom.map(tile)}
                   </View>
                 </View>
@@ -249,8 +297,16 @@ export function FloorMap({ room = '', level }: { room?: string; level?: number }
             </ScrollView>
           </View>
           <View style={{ ...row, justifyContent: 'center', gap: 10, paddingBottom: 8 }}>
-            <IconButton label="Reset floor" onPress={() => choose(1)} bg={p.field}>
-              <RotateCcw color={p.ink} size={19} />
+            <IconButton
+              label={flipped ? 'Switch to Cooper viewpoint' : 'Switch to Bhagubhai viewpoint'}
+              onPress={() => {
+                setFlipped((value) => !value)
+                h.current?.scrollTo({ x: 0, animated: false })
+                v.current?.scrollTo({ y: 0, animated: false })
+              }}
+              bg={flipped ? p.blue : p.field}
+            >
+              <RotateCcw color={flipped ? white : p.ink} size={19} />
             </IconButton>
             <View style={{ ...row, backgroundColor: p.field, borderRadius: 30 }}>
               <IconButton label="Zoom out" onPress={() => setZoom(Math.max(1, zoom - 0.25))}>

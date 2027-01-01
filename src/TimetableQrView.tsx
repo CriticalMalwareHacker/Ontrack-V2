@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { Text, Share, Platform, View, useWindowDimensions } from 'react-native'
 import { QrCamera } from './QrCamera'
 import qrcode from 'qrcode-generator'
 import Svg, { Path } from 'react-native-svg'
@@ -42,6 +42,16 @@ export function TimetableExport({ close }: { close: () => void }) {
   const [codes, setCodes] = useState<string[]>()
   const [index, setIndex] = useState(0)
   const [error, setError] = useState('')
+  const shareCode = codes?.join('\n') ?? ''
+  async function share() {
+    try {
+      if (Platform.OS === 'web') await navigator.clipboard.writeText(shareCode)
+      else await Share.share({ message: shareCode })
+      setError(Platform.OS === 'web' ? 'Code copied.' : '')
+    } catch {
+      setError('Select the text above and copy it manually.')
+    }
+  }
   function showQr() {
     try {
       setError('')
@@ -60,10 +70,10 @@ export function TimetableExport({ close }: { close: () => void }) {
   }
 
   return (
-    <Sheet title={codes ? 'Timetable QR' : 'Export timetable'} close={close}>
+    <Sheet title={codes ? 'QR + code' : 'Export timetable'} close={close}>
       {codes ? (
         <>
-          <T color={p.sub}>On the other phone, open Import → Scan a phone.</T>
+          <T color={p.sub}>On the other phone, open Import → Scan QR or Enter code.</T>
           <QrImage value={codes[index]} />
           {codes.length > 1 && (
             <>
@@ -87,6 +97,17 @@ export function TimetableExport({ close }: { close: () => void }) {
               </View>
             </>
           )}
+          <T font="bold">Timetable code</T>
+          <T color={p.sub}>
+            This code includes the whole timetable. Copy or share it in one message.
+          </T>
+          <View style={{ backgroundColor: p.field, padding: 12, borderRadius: 14 }}>
+            <Text selectable style={{ color: p.ink, fontSize: 13, userSelect: 'text' }}>
+              {shareCode}
+            </Text>
+          </View>
+          <Button text={Platform.OS === 'web' ? 'Copy code' : 'Share code'} onPress={share} />
+          {!!error && <T color={p.sub}>{error}</T>}
         </>
       ) : (
         <>
@@ -101,7 +122,7 @@ export function TimetableExport({ close }: { close: () => void }) {
               )
             }}
           />
-          <Button muted text="Show QR" onPress={showQr} />
+          <Button muted text="Show QR + code" onPress={showQr} />
           {!!error && <T color={p.red}>{error}</T>}
         </>
       )}

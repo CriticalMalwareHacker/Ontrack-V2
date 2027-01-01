@@ -17,6 +17,7 @@ import {
   native,
 } from './ui'
 import { permission } from './reminders'
+import { AppUpdates } from './AppUpdates'
 import { clock, plus, longDate, minutes, weekday, byDay } from './model'
 
 export function Avatar({ size = 40 }: { size?: number }) {
@@ -177,6 +178,7 @@ export function Profile() {
           </Tap>
         ))}
       </View>
+      <AppUpdates />
       <Button
         muted
         text="Floor plans"

@@ -68,3 +68,22 @@ export class TimetableQrReader {
     }
   }
 }
+
+export function readShareCode(input: string) {
+  const codes = input.trim().split(/\s+/)
+  if (codes.length <= maxParts) {
+    const reader = new TimetableQrReader()
+    try {
+      for (const [index, code] of codes.entries()) {
+        const result = reader.add(code)
+        if (result.text !== undefined) {
+          if (index === codes.length - 1) return result.text
+          break
+        }
+      }
+    } catch {
+      // Give paste-specific guidance instead of camera instructions.
+    }
+  }
+  throw Error('Invalid or incomplete code. Paste the full code from one export.')
+}

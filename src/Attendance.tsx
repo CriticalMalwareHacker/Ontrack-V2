@@ -6,6 +6,7 @@ import {
   days,
   dateKey,
   stats,
+  hours,
   plus,
   monday,
   weekday,
@@ -19,6 +20,7 @@ import {
 } from './model'
 import {
   Body,
+  Field,
   T,
   Tap,
   Button,
@@ -45,7 +47,7 @@ function Totals({ marks }: { marks: Mark[] }) {
         paddingHorizontal: 17,
       }}
     >
-      {['Total: ' + s.total, 'Attended: ' + s.attended, 'Missed: ' + s.missed].map((t) => (
+      {['Classes: ' + s.total, 'Attended: ' + s.attended, 'Missed: ' + s.missed].map((t) => (
         <T key={t} color={white} size={14} font="bold">
           {t}
         </T>
@@ -141,6 +143,127 @@ function Month({ date, select }: { date: Date; select: (v: Date) => void }) {
     </View>
   )
 }
+function CourseHours() {
+  const { data, update, p } = useApp()
+  const [subject, select] = useState<string>()
+  const [value, setValue] = useState('')
+  const subjects = [...new Set([...data.classes, ...data.marks].map((c) => c.subject))].sort()
+  function save(total?: number) {
+    if (!subject) return
+    const courseHours = { ...data.courseHours, [subject]: total ?? 0 }
+    if (!total) delete courseHours[subject]
+    update({ courseHours })
+    select(undefined)
+  }
+  if (!subjects.length) return null
+  return (
+    <>
+      <Button muted text="Map course hours" onPress={() => select('')} />
+      {subject !== undefined && (
+        <Sheet title={subject || 'Course hours'} close={() => select(undefined)}>
+          {subject ? (
+            <>
+              <Field
+                label="Total course hours"
+                placeholder="e.g. 45"
+                keyboardType="decimal-pad"
+                value={value}
+                onChangeText={setValue}
+                maxLength={7}
+              />
+              <T color={p.sub}>
+                Each mark counts the scheduled duration. Attendance is present hours divided by
+                marked hours across all dates.
+              </T>
+              <Button
+                text="Save hours"
+                disabled={!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) <= 0}
+                onPress={() => save(Number(value))}
+              />
+              {typeof data.courseHours[subject] === 'number' && (
+                <Button muted text="Count classes instead" onPress={() => save()} />
+              )}
+              <Button muted text="Back to courses" onPress={() => select('')} />
+            </>
+          ) : (
+            <>
+              <T color={p.sub}>
+                Choose a subject to set its hours or change how attendance is counted.
+              </T>
+              {subjects.map((name) => {
+                const limit = data.courseHours[name]
+                return (
+                  <Tap
+                    key={name}
+                    onPress={() => {
+                      setValue(typeof limit === 'number' ? String(limit) : '')
+                      select(name)
+                    }}
+                    style={{
+                      gap: 10,
+                      padding: 16,
+                      borderRadius: 20,
+                      backgroundColor: p.card,
+                    }}
+                  >
+                    <View style={between}>
+                      <T style={{ flex: 1 }}>{name}</T>
+                      <T color={p.accent}>
+                        {typeof limit === 'number' ? 'Edit hours' : 'Set hours'}
+                      </T>
+                    </View>
+                    <Progress subject={name} />
+                  </Tap>
+                )
+              })}
+            </>
+          )}
+        </Sheet>
+      )}
+    </>
+  )
+}
+function Progress({ subject, compact = false }: { subject: string; compact?: boolean }) {
+  const { data, p } = useApp()
+  const limit = data.courseHours[subject]
+  if (typeof limit !== 'number') return null
+  const s = stats(
+    data.marks.filter((m) => m.subject === subject),
+    data.target,
+    true,
+  )
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={between}>
+        <T font="bold">
+          {hours(s.total)}/{limit} h done
+        </T>
+        {!compact && <T>{s.pct === null ? 'Unmarked' : s.pct + '% attendance'}</T>}
+      </View>
+      <View
+        style={{ ...row, height: 7, borderRadius: 5, overflow: 'hidden', backgroundColor: p.field }}
+      >
+        <View
+          style={{
+            height: 7,
+            backgroundColor: p.green,
+            width: ((100 * s.attended) / Math.max(limit * 60, s.total) + '%') as `${number}%`,
+          }}
+        />
+        <View
+          style={{
+            height: 7,
+            backgroundColor: p.red,
+            width: ((100 * s.missed) / Math.max(limit * 60, s.total) + '%') as `${number}%`,
+          }}
+        />
+      </View>
+      <T size={13} color={p.sub}>
+        {hours(s.attended)}/{limit} h present · {hours(s.missed)}/{limit} h absent
+      </T>
+    </View>
+  )
+}
 function ordinal(n: number) {
   return n + (n > 10 && n < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th')
 }
@@ -184,6 +307,7 @@ export function Attendance({ date, select }: { date: Date; select: (v: Date) => 
         </IconButton>
       </View>
       <DayStrip dates={dates} value={weekday(date)} select={(i) => select(dates[i])} />
+      <CourseHours />
       <Totals marks={marks} />
       <View style={{ gap: 9 }}>
         {!list.length && (
@@ -195,7 +319,11 @@ export function Attendance({ date, select }: { date: Date; select: (v: Date) => 
         )}
         {list.map((c) => {
           const state = status(c),
-            pct = stats(data.marks.filter((m) => m.subject === c.subject)).pct
+            pct = stats(
+              data.marks.filter((m) => m.subject === c.subject),
+              data.target,
+              typeof data.courseHours[c.subject] === 'number',
+            ).pct
           return (
             <Tap
               key={c.id}
@@ -204,37 +332,40 @@ export function Attendance({ date, select }: { date: Date; select: (v: Date) => 
                   return notify('You can mark attendance once the class starts.')
                 choose(c)
               }}
-              style={{ ...between, padding: 16, borderRadius: 22, backgroundColor: p.card, gap: 8 }}
+              style={{ padding: 16, borderRadius: 22, backgroundColor: p.card, gap: 8 }}
             >
-              <View style={{ flex: 1, gap: 4 }}>
-                <T size={20} lines={1}>
-                  {c.subject}
-                </T>
-                <T color={p.sub} size={14}>
-                  {c.faculty || c.room}
-                </T>
-                <T size={13} color={p.sub}>
-                  {clock(c.start)} to {clock(c.end)}
-                </T>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                <View
-                  style={{
-                    backgroundColor:
-                      state === 'Present' ? '#298644' : state === 'Absent' ? '#CB3E48' : p.blue,
-                    paddingHorizontal: 12,
-                    paddingVertical: 5,
-                    borderRadius: 24,
-                  }}
-                >
-                  <T size={12} color={white}>
-                    {state}
+              <View style={{ ...between, gap: 8 }}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T size={20} lines={1}>
+                    {c.subject}
+                  </T>
+                  <T color={p.sub} size={14}>
+                    {c.faculty || c.room}
+                  </T>
+                  <T size={13} color={p.sub}>
+                    {clock(c.start)} to {clock(c.end)}
                   </T>
                 </View>
-                <T font="bold" size={25}>
-                  {pct === null ? '—' : pct + '%'}
-                </T>
+                <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                  <View
+                    style={{
+                      backgroundColor:
+                        state === 'Present' ? '#298644' : state === 'Absent' ? '#CB3E48' : p.blue,
+                      paddingHorizontal: 12,
+                      paddingVertical: 5,
+                      borderRadius: 24,
+                    }}
+                  >
+                    <T size={12} color={white}>
+                      {state}
+                    </T>
+                  </View>
+                  <T font="bold" size={25}>
+                    {pct === null ? '—' : pct + '%'}
+                  </T>
+                </View>
               </View>
+              <Progress subject={c.subject} compact />
             </Tap>
           )
         })}
@@ -341,39 +472,53 @@ export function Report({ date, select }: { date: Date; select: (v: Date) => void
         </View>
         {subjects.map((subject) => {
           const list = marks.filter((m) => m.subject === subject),
-            s = stats(list, data.target)
+            mapped = typeof data.courseHours[subject] === 'number',
+            s = stats(list, data.target, mapped)
           return (
             <View
               key={subject}
               style={{
-                ...between,
+                gap: 8,
                 backgroundColor: p.card,
                 borderRadius: 25,
                 minHeight: 64,
                 paddingVertical: 10,
               }}
             >
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <T lines={1}>{subject}</T>
-                <T color={p.sub} size={12}>
-                  {s.attended} of {s.total}
+              <View style={between}>
+                <View style={{ flex: 1, alignItems: 'center' }}>
+                  <T lines={1}>{subject}</T>
+                  <T color={p.sub} size={12}>
+                    {mapped ? hours(s.attended) : s.attended} of{' '}
+                    {mapped ? hours(s.total) + ' h' : s.total}
+                  </T>
+                </View>
+                <T
+                  color={s.margin < 0 ? p.red : s.margin > 0 ? p.green : p.sub}
+                  style={{ flex: 1, textAlign: 'center' }}
+                >
+                  {s.total
+                    ? (s.margin > 0 ? '+' : '') + (mapped ? s.margin + ' min' : s.margin)
+                    : '—'}
                 </T>
+                <T style={{ flex: 1, textAlign: 'center' }}>{s.pct === null ? '—' : s.pct + '%'}</T>
               </View>
-              <T
-                color={s.margin < 0 ? p.red : s.margin > 0 ? p.green : p.sub}
-                style={{ flex: 1, textAlign: 'center' }}
-              >
-                {s.total ? (s.margin > 0 ? '+' : '') + s.margin : '—'}
-              </T>
-              <T style={{ flex: 1, textAlign: 'center' }}>{s.pct === null ? '—' : s.pct + '%'}</T>
+              {mapped && (
+                <View style={{ paddingHorizontal: 16, gap: 5 }}>
+                  <T color={p.sub} size={12}>
+                    All dates
+                  </T>
+                  <Progress subject={subject} />
+                </View>
+              )}
             </View>
           )
         })}
       </View>
       <T size={14} color={p.sub} style={{ lineHeight: 21 }}>
-        Only marked classes count. A negative margin shows how many classes you need to attend to
-        reach {data.target}%. A positive margin shows how many you could miss while staying at or
-        above it.
+        Totals count marked classes. Margins use minutes for mapped courses and classes otherwise. A
+        negative margin shows how much you need to attend to reach {data.target}%. A positive margin
+        shows how many you could miss while staying at or above it.
       </T>
     </Body>
   )

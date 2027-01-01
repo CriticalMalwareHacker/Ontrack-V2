@@ -9,6 +9,7 @@ import {
   plus,
   dateKey,
   stats,
+  hours,
   period,
   setMark,
   sessions,
@@ -90,4 +91,16 @@ test('ten plans and normalized room search', () => {
   assert.equal(searchRooms('robotics')[0].name, 'Robotics Lab')
   for (const room of new Set(sample(monday).classes.map((c) => c.room)))
     assert.ok(searchRooms(room).length)
+})
+
+test('mapped attendance uses recorded minutes across dates', () => {
+  const two = { ...c, end: 720 }
+  let marks = setMark([], two, key, true)
+  marks = setMark(marks, two, dateKey(plus(monday, 7)), false)
+  const s = stats(marks, 75, true)
+  assert.deepEqual([hours(s.total), hours(s.attended), hours(s.missed), s.pct], [4, 2, 2, 50])
+  marks = setMark(marks, { ...c, end: 630 }, key, true)
+  assert.equal(stats(marks, 75, true).pct, 20)
+  assert.equal(stats(marks).pct, 50)
+  assert.equal(stats([], 75, true).pct, null)
 })

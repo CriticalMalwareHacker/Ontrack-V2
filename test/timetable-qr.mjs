@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { randomBytes } from 'node:crypto'
 import qrcode from 'qrcode-generator'
 import jsQR from 'jsqr'
-import { createTimetableCodes, TimetableQrReader } from '../src/timetableQr.ts'
+import { readShareCode, createTimetableCodes, TimetableQrReader } from '../src/timetableQr.ts'
 import { exportText, importText, mergeSchedule, sample } from '../src/model.ts'
 
 test('shares a full week in a QR code and gives the imported classes fresh IDs', () => {
@@ -70,4 +70,14 @@ test('rejects foreign and damaged QR codes', () => {
   const [code] = createTimetableCodes('test')
   const altered = code.slice(0, -1) + (code.endsWith('A') ? 'B' : 'A')
   assert.throws(() => reader.add(altered), /could not be read/)
+})
+
+test('pasted timetable code handles multipart transfers and rejects missing or damaged data', () => {
+  const text = randomBytes(1500).toString('hex')
+  const codes = createTimetableCodes(text)
+  assert.ok(codes.length > 1)
+  assert.equal(readShareCode(' ' + codes.join('\r\n') + ' '), text)
+  assert.throws(() => readShareCode(codes[0]))
+  assert.throws(() => readShareCode(codes.join('\n') + 'x'))
+  assert.throws(() => readShareCode('wrong'))
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import { Button, Sheet, T, Tap, row, useApp } from './ui'
+import { readShareCode } from './timetableQr'
+import { Field, Button, Sheet, T, Tap, row, useApp } from './ui'
 import { clock, days, fillMissingRoom, importText, mergeSchedule, type Lecture } from './model'
 import { readPdfSchedule, readSchedule, type PdfImport } from './files'
 import { ScanTimetableQr } from './TimetableQrView'
@@ -9,6 +10,7 @@ export function TimetableImport({ close }: { close: () => void }) {
   const { data, update, p, notify } = useApp()
   const [pdf, setPdf] = useState<PdfImport>()
   const [json, setJson] = useState<Lecture[]>()
+  const [code, setCode] = useState<string>()
   const [scanning, setScanning] = useState(false)
   const [fromQr, setFromQr] = useState(false)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
@@ -111,12 +113,14 @@ export function TimetableImport({ close }: { close: () => void }) {
     <Sheet
       title={
         scanning
-          ? 'Scan a phone'
-          : fromQr
-            ? 'Review shared timetable'
-            : pdf
-              ? 'Review detected classes'
-              : 'Import timetable'
+          ? 'Scan QR'
+          : code !== undefined
+            ? 'Enter code'
+            : fromQr
+              ? 'Review shared timetable'
+              : pdf
+                ? 'Review detected classes'
+                : 'Import timetable'
       }
       close={() => {
         pending.current?.abort()
@@ -138,6 +142,42 @@ export function TimetableImport({ close }: { close: () => void }) {
             }
           }}
         />
+      ) : code !== undefined ? (
+        <>
+          <Field
+            label="Timetable code"
+            placeholder="Paste the full code"
+            multiline
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={code}
+            maxLength={94000}
+            onChangeText={setCode}
+            style={{ height: 130, textAlignVertical: 'top' }}
+          />
+          <Button
+            text="Review timetable"
+            disabled={!code.trim()}
+            onPress={() => {
+              try {
+                reviewFile(importText(readShareCode(code)))
+                setFromQr(true)
+                setCode(undefined)
+                setError('')
+              } catch (e) {
+                setError(e instanceof Error ? e.message : 'Could not read code.')
+              }
+            }}
+          />
+          <Button
+            muted
+            text="Back to import"
+            onPress={() => {
+              setCode(undefined)
+              setError('')
+            }}
+          />
+        </>
       ) : busy ? (
         <View style={{ ...row, gap: 12, paddingVertical: 12 }} accessibilityLiveRegion="polite">
           <ActivityIndicator color={p.accent} />
@@ -285,11 +325,19 @@ export function TimetableImport({ close }: { close: () => void }) {
           <Button text="Choose a PDF" onPress={() => open('pdf')} />
           <Button
             muted
-            text="Scan a phone"
+            text="Scan QR"
             onPress={() => {
               if (pending.current) return
               setError('')
               setScanning(true)
+            }}
+          />
+          <Button
+            muted
+            text="Enter code"
+            onPress={() => {
+              setError('')
+              setCode('')
             }}
           />
           <Button muted text="Choose an OnTrack JSON file" onPress={() => open('json')} />
